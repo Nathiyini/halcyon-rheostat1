@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101616">
+  <title>Pressure Run — Conveyor Control</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101616;
+      --panel: #182120;
+      --panel-light: #202b28;
+      --line: #33413b;
+      --text: #f0f3e8;
+      --muted: #9eada1;
+      --mint: #a4f3c0;
+      --lime: #d7f276;
+      --orange: #ffb763;
+      --red: #ff6d68;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 28px 20px 38px;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 50% -20%, #324238 0, transparent 48%),
+        radial-gradient(circle at 12% 35%, #17211d 0, transparent 30%),
+        var(--bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+
+    .app { max-width: 1160px; margin: 0 auto; }
+    .topbar, .brand, .top-actions, .panel-heading, .control-label, .gauge-heading, .gauge-reading,
+    .game-footer, .legend, .overlay-buttons, .stat-row, .touch-controls { display: flex; align-items: center; }
+    .topbar { justify-content: space-between; gap: 18px; margin-bottom: 21px; }
+    .brand { gap: 13px; }
+    .brand-mark {
+      display: grid; width: 43px; height: 43px; place-items: center;
+      border: 1px solid #718a72; border-radius: 13px;
+      color: var(--lime); background: linear-gradient(145deg, #293a30, #1a2420);
+      box-shadow: inset 0 0 18px #b4e17c12;
+    }
+    .brand-mark svg { width: 24px; height: 24px; }
+    .eyebrow { color: var(--mint); font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
+    h1 { margin: 3px 0 0; font-size: clamp(20px, 3vw, 26px); letter-spacing: -.035em; }
+    .top-actions { gap: 9px; }
+    .icon-button, .secondary-button, .primary-button {
+      border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: .18s ease;
+    }
+    .icon-button { display: grid; width: 42px; height: 42px; place-items: center; background: #19211f; color: var(--muted); }
+    .icon-button:hover, .secondary-button:hover { border-color: #83998a; color: var(--text); transform: translateY(-1px); }
+    .icon-button svg { width: 18px; height: 18px; }
+    .status-pill { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #34433a; border-radius: 999px; color: #b7c8b7; background: #19221f; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 11px var(--mint); }
+
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 16px; align-items: stretch; }
+    .game-card, .side-panel { overflow: hidden; border: 1px solid #35443e; border-radius: 17px; background: linear-gradient(155deg, #1d2824, #151d1b 77%); box-shadow: 0 22px 65px #00000028; }
+    .game-head { display: flex; justify-content: space-between; align-items: center; min-height: 59px; padding: 0 18px; border-bottom: 1px solid #2c3933; }
+    .panel-heading { gap: 9px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .panel-heading svg { width: 17px; height: 17px; color: var(--lime); }
+    .live-label { display: flex; align-items: center; gap: 7px; color: #a7b3a9; font-size: 10px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+    .live-label .status-dot { width: 6px; height: 6px; }
+    .canvas-wrap { position: relative; overflow: hidden; background: #111a18; }
+    canvas { display: block; width: 100%; aspect-ratio: 1.92 / 1; min-height: 290px; max-height: 510px; }
+    .game-footer { justify-content: space-between; min-height: 56px; padding: 0 18px; border-top: 1px solid #2d3934; gap: 12px; }
+    .legend { gap: 15px; color: #a6b1a7; font-size: 10px; }
+    .legend-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .legend-shape { width: 9px; height: 9px; border-radius: 3px; background: var(--orange); }
+    .legend-shape.gap { background: var(--mint); border-radius: 50%; }
+    .game-hint { color: #89978c; font-size: 10px; text-align: right; }
+
+    .side-panel { display: flex; flex-direction: column; padding: 20px 19px 17px; }
+    .gauge-heading { justify-content: space-between; margin: 1px 0 4px; }
+    .gauge-title { color: #c5d0c5; font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .gauge-unit { color: #819087; font-size: 10px; }
+    .gauge-reading { align-items: baseline; gap: 8px; margin: 4px 0 14px; }
+    .gauge-number { font-size: 47px; font-weight: 760; letter-spacing: -.06em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .gauge-state { color: var(--mint); font-size: 10px; font-weight: 800; letter-spacing: .11em; }
+    .gauge-shell { position: relative; height: 12px; overflow: hidden; border: 1px solid #4a5142; border-radius: 99px; background: #111715; }
+    .gauge-fill { width: 18%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8ee8ac, #d5ef75); box-shadow: 0 0 14px #b9ef8b70; transition: width .25s, background .25s; }
+    .gauge-danger-marker { position: absolute; z-index: 1; top: -3px; bottom: -3px; left: 80%; width: 2px; background: #ff8175; box-shadow: 0 0 8px #ff8175; }
+    .gauge-scale { display: flex; justify-content: space-between; margin-top: 7px; color: #829087; font-size: 9px; }
+    .divider { height: 1px; margin: 19px 0 17px; background: #2f3b35; }
+    .control { margin-bottom: 18px; }
+    .control-label { justify-content: space-between; margin-bottom: 10px; }
+    .control-name { display: flex; align-items: center; gap: 8px; color: #e1e8dd; font-size: 12px; font-weight: 720; }
+    .control-name svg { width: 16px; height: 16px; color: var(--mint); }
+    .control-value { color: var(--lime); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    input[type="range"] { display: block; width: 100%; height: 6px; margin: 0; border-radius: 20px; appearance: none; background: linear-gradient(90deg, #a4f3c0 0%, #a4f3c0 var(--range), #39473f var(--range), #39473f 100%); cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb { width: 17px; height: 17px; border: 3px solid #d5f3cd; border-radius: 50%; appearance: none; background: #263a30; box-shadow: 0 0 0 3px #a4f3c026; }
+    input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 3px solid #d5f3cd; border-radius: 50%; background: #263a30; box-shadow: 0 0 0 3px #a4f3c026; }
+    .range-ends { display: flex; justify-content: space-between; margin-top: 7px; color: #78877c; font-size: 9px; }
+    .control-note { margin: 9px 0 0; color: #96a398; font-size: 10px; line-height: 1.5; }
+    .readout { margin-top: auto; padding: 12px; border: 1px solid #35463c; border-radius: 11px; background: #19241f; }
+    .readout-top { display: flex; justify-content: space-between; align-items: center; color: #8fa095; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .readout-top strong { color: var(--mint); font-size: 10px; letter-spacing: .03em; }
+    .readout p { margin: 7px 0 0; color: #c4d0c4; font-size: 11px; line-height: 1.55; }
+    .stat-row { justify-content: space-between; margin: 14px 0 13px; }
+    .stat { display: flex; flex-direction: column; gap: 4px; }
+    .stat span { color: #829087; font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+    .stat strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+    .stat strong.warning { color: var(--orange); }
+    .phase-progress { margin: 0 0 13px; }
+    .phase-progress > div:first-child { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: #9eada1; font-size: 9px; }
+    .phase-progress strong { color: var(--lime); font-size: 9px; }
+    .phase-track { height: 5px; overflow: hidden; border-radius: 99px; background: #303e36; }
+    .phase-track span { display: block; width: 3.34%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a4f3c0, #d7f276); transition: width .25s ease; }
+    .button-row { display: flex; gap: 8px; }
+    .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 13px; font-size: 11px; font-weight: 800; }
+    .primary-button { flex: 1; border-color: #cbec9a; color: #172019; background: linear-gradient(135deg, #d7f276, #a9edaa); box-shadow: 0 5px 18px #bfe77f20; }
+    .primary-button:hover { transform: translateY(-1px); box-shadow: 0 7px 22px #bfe77f3a; }
+    .secondary-button { color: #aeb9af; background: #202b27; }
+    .primary-button svg, .secondary-button svg { width: 14px; height: 14px; }
+    .controls-caption { margin: 13px 0 0; color: #829087; font-size: 9px; line-height: 1.5; text-align: center; }
+
+    .how-to { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .tip { display: flex; align-items: flex-start; gap: 11px; padding: 13px 15px; border: 1px solid #293630; border-radius: 12px; background: #161e1c; }
+    .tip-icon { display: grid; flex: 0 0 auto; width: 29px; height: 29px; place-items: center; border: 1px solid #3b5044; border-radius: 9px; color: var(--mint); background: #223029; }
+    .tip-icon svg { width: 15px; height: 15px; }
+    .tip strong { display: block; margin: 1px 0 4px; font-size: 10px; }
+    .tip span { display: block; color: #91a096; font-size: 9px; line-height: 1.5; }
+    .touch-controls { display: none; justify-content: center; gap: 10px; padding: 10px; }
+    .touch-controls button { min-width: 90px; padding: 10px 13px; border: 1px solid #45584b; border-radius: 10px; color: #d6e8d2; background: #202c26; font-weight: 750; }
+
+    .overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 20px; background: #0c1312b8; backdrop-filter: blur(5px); transition: opacity .2s ease; }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .overlay-card { max-width: 390px; padding: 25px 26px 23px; border: 1px solid #546758; border-radius: 17px; background: linear-gradient(145deg, #27342d, #17201c); box-shadow: 0 20px 70px #0008; text-align: center; }
+    .overlay-kicker { color: var(--lime); font-size: 9px; font-weight: 850; letter-spacing: .2em; text-transform: uppercase; }
+    .overlay h2 { margin: 9px 0 8px; font-size: 26px; letter-spacing: -.04em; }
+    .overlay p { margin: 0 0 17px; color: #b9c6ba; font-size: 12px; line-height: 1.65; }
+    .overlay-buttons { justify-content: center; gap: 8px; }
+    .key { display: inline-grid; min-width: 24px; height: 23px; place-items: center; padding: 0 5px; border: 1px solid #59675d; border-bottom-width: 2px; border-radius: 5px; color: #e3eedb; background: #243029; font: 10px ui-monospace, monospace; }
+
+    @media (max-width: 860px) {
+      body { padding: 18px 14px 28px; }
+      .dashboard { grid-template-columns: minmax(0, 1fr) 260px; gap: 11px; }
+      .side-panel { padding: 17px 15px 14px; }
+      .game-footer { padding: 0 12px; }
+      .legend { gap: 9px; }
+      .how-to { gap: 8px; }
+      .tip { padding: 11px; }
+    }
+    @media (max-width: 680px) {
+      body { padding: 14px 11px 22px; }
+      .topbar { margin-bottom: 13px; }
+      .status-pill { display: none; }
+      .dashboard { grid-template-columns: 1fr; }
+      .side-panel { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+      .gauge-heading, .gauge-reading, .gauge-shell, .gauge-scale, .divider, .readout { grid-column: 1 / -1; }
+      .gauge-reading { margin-bottom: 10px; }
+      .divider { margin: 15px 0; }
+      .control { margin-bottom: 14px; }
+      .readout { margin-top: 1px; }
+      .stat-row { margin: 4px 0 11px; }
+      .button-row, .controls-caption, .phase-progress { grid-column: 1 / -1; }
+      .game-footer { min-height: 48px; }
+      .legend { font-size: 9px; }
+      .game-hint { font-size: 9px; }
+      canvas { min-height: 240px; }
+      .how-to { grid-template-columns: 1fr; }
+      .tip { align-items: center; }
+      .touch-controls { display: flex; }
+    }
+    @media (max-width: 390px) {
+      .brand-mark { width: 38px; height: 38px; }
+      .top-actions { gap: 6px; }
+      .icon-button { width: 38px; height: 38px; }
+      .game-head { padding: 0 12px; }
+      .game-hint { max-width: 115px; }
+      .legend { gap: 7px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16M6 17V8h12v9M9 8V5h6v3M9 12h6M9 14.5h6"/><path d="M3 19.5h18"/></svg>
+        </div>
+        <div><div class="eyebrow">Control room arcade</div><h1>Pressure Run</h1></div>
+      </div>
+      <div class="top-actions">
+        <div class="status-pill"><span class="status-dot"></span> System online</div>
+        <button class="icon-button" id="soundButton" aria-label="Toggle sound" title="Toggle sound">
+          <svg id="soundIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        </button>
+        <button class="icon-button" id="helpButton" aria-label="How to play" title="How to play">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.8c-1.1 1.1-1.9 1.3-1.9 2.7M12 17h.01"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="dashboard" aria-label="Pressure Run game">
+      <div class="game-card">
+        <div class="game-head">
+          <div class="panel-heading">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v10H3zM7 7v10M12 7v10M17 7v10"/><path d="m6 4 2-2m4 2 2-2m4 2 2-2"/></svg>
+            Conveyor line 01
+          </div>
+          <div class="live-label"><span class="status-dot"></span><span id="gameStatus">Ready</span></div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" width="960" height="500" aria-label="Side-scrolling conveyor game. Jump over crates and gaps."></canvas>
+          <div class="overlay" id="overlay">
+            <div class="overlay-card">
+              <div class="overlay-kicker" id="overlayKicker">Shift briefing · 60 seconds</div>
+              <h2 id="overlayTitle">Keep the line moving.</h2>
+              <p id="overlayText">Tune conveyor speed and coil resistance to keep pressure under control. Jump the crates, clear the belt gaps, and keep the system out of the red.</p>
+              <div class="overlay-buttons">
+                  <span class="key">SPACE</span><span class="key">↑</span><span style="color:#a7b5a8;font-size:10px">jump · Q/E speed · Z/C resistance</span>
+                <button class="primary-button" id="overlayStart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Start shift</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="game-footer">
+          <div class="legend">
+            <div class="legend-item"><span class="legend-shape"></span> Crate</div>
+            <div class="legend-item"><span class="legend-shape gap"></span> Belt gap</div>
+          </div>
+          <div class="game-hint">Fine-tune the controls while the line is moving</div>
+        </div>
+        <div class="touch-controls">
+          <button id="jumpButton" aria-label="Jump">↑ &nbsp; Jump</button>
+          <button id="pauseTouchButton" aria-label="Pause game">Ⅱ &nbsp; Pause</button>
+        </div>
+      </div>
+
+      <aside class="side-panel" aria-label="System controls and pressure gauge">
+        <div class="gauge-heading"><div class="gauge-title">System pressure</div><div class="gauge-unit">PSI</div></div>
+        <div class="gauge-reading"><div class="gauge-number" id="pressureNumber">18</div><div class="gauge-state" id="pressureState">NOMINAL</div></div>
+        <div class="gauge-shell" role="meter" aria-label="System pressure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="18" id="pressureMeter"><div class="gauge-danger-marker"></div><div class="gauge-fill" id="gaugeFill"></div></div>
+        <div class="gauge-scale"><span>0</span><span>Safe zone</span><span>80 danger</span><span>100</span></div>
+        <div class="divider"></div>
+        <div class="control">
+          <label class="control-label" for="speedSlider">
+            <span class="control-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16M5 14a7 7 0 1 1 14 0"/><path d="m12 12 4-4M7 18v2m5-2v2m5-2v2"/></svg>Conveyor speed</span>
+            <span class="control-value" id="speedValue">58%</span>
+          </label>
+          <input id="speedSlider" type="range" min="20" max="100" value="58" aria-label="Conveyor speed">
+          <div class="range-ends"><span>Slow · safer</span><span>Fast · more flow</span></div>
+        </div>
+        <div class="control">
+          <label class="control-label" for="resistanceSlider">
+            <span class="control-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h3l2-5 4 10 2-5h5"/><path d="M4 5v14m16-14v14"/></svg>Coil resistance</span>
+            <span class="control-value" id="resistanceValue">52%</span>
+          </label>
+          <input id="resistanceSlider" type="range" min="0" max="100" value="52" aria-label="Coil resistance">
+          <div class="range-ends"><span>Low · pressure builds</span><span>High · bleeds off</span></div>
+        </div>
+        <div class="readout">
+          <div class="readout-top"><span>Operator tip</span><strong id="tipStatus">STEADY FLOW</strong></div>
+          <p id="operatorTip">A little more resistance will cool pressure if the needle starts climbing.</p>
+        </div>
+        <div class="stat-row">
+          <div class="stat"><span>Phase time</span><strong id="timeReadout">18s</strong></div>
+          <div class="stat"><span>Near misses</span><strong id="missReadout">0</strong></div>
+          <div class="stat"><span>High score</span><strong id="bestReadout">0</strong></div>
+        </div>
+        <div class="phase-progress" aria-label="Level progression">
+          <div><span id="levelReadout">Level 1 · Warm-up</span><strong id="phaseReadout">Phase 1 / 30</strong></div>
+          <div class="phase-track"><span id="phaseFill"></span></div>
+        </div>
+        <div class="button-row">
+          <button class="primary-button" id="startButton"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Start shift</button>
+          <button class="secondary-button" id="pauseButton" aria-label="Pause game"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>Pause</button>
+          <button class="secondary-button" id="resetButton" aria-label="Restart game" title="Restart">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+        </div>
+        <p class="controls-caption">Move ← → / A D &nbsp;·&nbsp; Jump SPACE / ↑ &nbsp;·&nbsp; Speed Q / E &nbsp;·&nbsp; Resistance Z / C &nbsp;·&nbsp; Pause P</p>
+      </aside>
+    </section>
+
+    <section class="how-to" aria-label="How to play">
+      <div class="tip">
+        <div class="tip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 14 7-9 7 9h-5v6h-4v-6z"/></svg></div>
+        <div><strong>Move &amp; jump</strong><span>Use ← → / A D to move, and Space / ↑ to jump over hazards.</span></div>
+      </div>
+      <div class="tip">
+        <div class="tip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h3l2-5 4 10 2-5h5"/></svg></div>
+        <div><strong>Balance the system</strong><span>Q / E adjusts speed; Z / C adjusts coil resistance. Keep pressure below 80 PSI.</span></div>
+      </div>
+      <div class="tip">
+        <div class="tip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.8 7.5v9L12 21l8.2-4.5v-9z"/><path d="M12 8v5m0 3h.01"/></svg></div>
+        <div><strong>Conquer 30 phases</strong><span>Clear six tougher phases in each of five levels without an overload.</span></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const speedSlider = document.getElementById("speedSlider");
+      const resistanceSlider = document.getElementById("resistanceSlider");
+      const pressureNumber = document.getElementById("pressureNumber");
+      const pressureState = document.getElementById("pressureState");
+      const gaugeFill = document.getElementById("gaugeFill");
+      const pressureMeter = document.getElementById("pressureMeter");
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlayText = document.getElementById("overlayText");
+      const overlayKicker = document.getElementById("overlayKicker");
+      const startButton = document.getElementById("startButton");
+      const pauseButton = document.getElementById("pauseButton");
+      const gameStatus = document.getElementById("gameStatus");
+      const soundButton = document.getElementById("soundButton");
+      const soundIcon = document.getElementById("soundIcon");
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const floorY = 365;
+      const player = { x: 190, y: floorY - 53, w: 36, h: 53, vy: 0, onGround: true, invulnerable: 0 };
+      const levelNames = ["Warm-up", "Steady hands", "Pressure cooker", "Redline", "Final shift"];
+      const phaseDuration = 18;
+      const phaseCount = 30;
+      const heldKeys = new Set();
+      const world = {
+        running: false, finished: false, time: phaseDuration, phaseIndex: 0, pressure: 18, score: 0,
+        nearMisses: 0, obstacles: [], particles: [], sparks: [], spawnIn: 1.15,
+        beltOffset: 0, flash: 0, lastFrame: 0, shake: 0, phaseBanner: 0
+      };
+      let soundOn = false;
+      let audioContext = null;
+      let best = Number(localStorage.getItem("pressureRunBest") || 0);
+      document.getElementById("bestReadout").textContent = best;
+
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+      const speed = () => Number(speedSlider.value);
+      const resistance = () => Number(resistanceSlider.value);
+      const currentLevel = () => Math.floor(world.phaseIndex / 6);
+      const difficulty = () => world.phaseIndex / (phaseCount - 1);
+      const currentPhase = () => world.phaseIndex >= phaseCount ? 6 : (world.phaseIndex % 6) + 1;
+
+      function updateRange(input, valueId) {
+        const pct = ((Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min))) * 100;
+        input.style.setProperty("--range", pct + "%");
+        document.getElementById(valueId).textContent = input.value + "%";
+      }
+
+      function playTone(freq, duration, type = "sine", volume = 0.04) {
+        if (!soundOn) return;
+        try {
+          audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          oscillator.type = type;
+          oscillator.frequency.value = freq;
+          gain.gain.setValueAtTime(volume, audioContext.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start();
+          oscillator.stop(audioContext.currentTime + duration);
+        } catch (error) {
+          soundOn = false;
+          console.warn("Sound could not be started.", error);
+        }
+      }
+
+      function setOverlay(mode) {
+        overlay.classList.remove("hidden");
+        if (mode === "start") {
+          overlayKicker.textContent = "5 levels · 30 phases · 18 seconds each";
+          overlayTitle.textContent = "Keep the line moving.";
+          overlayText.textContent = "Move and jump across a shifting conveyor while balancing speed and coil resistance. Clear all 30 increasingly tough phases and keep pressure below 80 PSI.";
+          document.getElementById("overlayStart").innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Start shift';
+        } else if (mode === "paused") {
+          overlayKicker.textContent = "Shift on hold";
+          overlayTitle.textContent = "Take a breather.";
+          overlayText.textContent = "Your line is paused. Adjust your controls if needed, then jump back into the shift.";
+          document.getElementById("overlayStart").innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Resume shift';
+        } else {
+          const won = world.phaseIndex >= phaseCount;
+          overlayKicker.textContent = won ? "All 30 phases complete" : "System overload";
+          overlayTitle.textContent = won ? "You mastered the line!" : "Pressure critical.";
+          overlayText.textContent = won
+            ? `You cleared all five levels, avoided collisions, and clocked ${world.nearMisses} near miss${world.nearMisses === 1 ? "" : "es"}. Final score: ${Math.floor(world.score)}.`
+            : `Pressure crossed the 80 PSI danger line in Level ${currentLevel() + 1}, Phase ${(world.phaseIndex % 6) + 1}. Adjust speed and resistance, then try again.`;
+          document.getElementById("overlayStart").innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Run it again';
+        }
+      }
+
+      function resetGame() {
+        world.running = false;
+        world.finished = false;
+        world.time = phaseDuration;
+        world.phaseIndex = 0;
+        world.pressure = 18;
+        world.score = 0;
+        world.nearMisses = 0;
+        world.obstacles = [];
+        world.particles = [];
+        world.sparks = [];
+        world.spawnIn = 1.1;
+        world.beltOffset = 0;
+        world.flash = 0;
+        world.shake = 0;
+        world.phaseBanner = 0;
+        heldKeys.clear();
+        player.x = 190;
+        player.y = floorY - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        player.invulnerable = 0;
+        syncStats();
+        updateProgress();
+        updatePressureUI();
+        gameStatus.textContent = "Ready";
+        startButton.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Start shift';
+        setOverlay("start");
+      }
+
+      function startGame() {
+        if (world.finished) resetGame();
+        world.running = true;
+        world.finished = false;
+        world.lastFrame = performance.now();
+        overlay.classList.add("hidden");
+        gameStatus.textContent = "Running";
+        startButton.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>Running';
+        playTone(440, 0.09, "triangle", 0.025);
+      }
+
+      function pauseGame() {
+        if (world.finished) return;
+        if (world.running) {
+          world.running = false;
+          gameStatus.textContent = "Paused";
+          startButton.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 12 7-12 7z"/></svg>Resume';
+          setOverlay("paused");
+        } else if (gameStatus.textContent === "Paused") {
+          startGame();
+        }
+      }
+
+      function finishGame(won) {
+        world.running = false;
+        world.finished = true;
+        if (world.score > best) {
+          best = world.score;
+          localStorage.setItem("pressureRunBest", String(best));
+          document.getElementById("bestReadout").textContent = best;
+        }
+        gameStatus.textContent = won ? "All phases clear" : "Overload";
+        startButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Play again';
+        setOverlay("finished");
+        playTone(won ? 660 : 130, won ? 0.35 : 0.55, won ? "triangle" : "sawtooth", 0.055);
+      }
+
+      function jump() {
+        if (!world.running) return;
+        if (player.onGround) {
+          player.vy = -585;
+          player.onGround = false;
+          puff(player.x + player.w / 2, floorY - 4, "#a9edaa", 7);
+          playTone(330, 0.11, "triangle", 0.025);
+        }
+      }
+
+      function spawnObstacle() {
+        const progress = difficulty();
+        const gap = Math.random() < 0.2 + progress * 0.13;
+        if (gap) {
+          const width = 72 + Math.random() * 24;
+          world.obstacles.push({ type: "gap", x: W + 20, w: width, h: 14, hit: false, scored: false });
+        } else {
+          const width = 34 + Math.random() * 21;
+          const height = 31 + Math.random() * 29;
+          world.obstacles.push({ type: "crate", x: W + 20, w: width, h: height, hit: false, scored: false, hue: Math.random() });
+        }
+        world.spawnIn = Math.max(0.68, (1.55 + Math.random() * 0.7) - progress * 0.55);
+      }
+
+      function puff(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const velocity = 30 + Math.random() * 105;
+          world.particles.push({ x, y, vx: Math.cos(angle) * velocity, vy: Math.sin(angle) * velocity - 25, life: 0.32 + Math.random() * 0.35, max: 0.67, color, size: 2 + Math.random() * 3 });
+        }
+      }
+
+      function collision(obstacle) {
+        if (obstacle.hit || player.invulnerable > 0) return;
+        obstacle.hit = true;
+        player.invulnerable = 1.15;
+        world.pressure = clamp(world.pressure + 17, 0, 110);
+        world.flash = 0.26;
+        world.shake = 7;
+        world.score = Math.max(0, world.score - 15);
+        puff(player.x + 25, player.y + 27, "#ff8c67", 22);
+        syncStats();
+        playTone(100, 0.22, "sawtooth", 0.07);
+      }
+
+      function updatePressureUI() {
+        const value = Math.round(world.pressure);
+        pressureNumber.textContent = value;
+        pressureMeter.setAttribute("aria-valuenow", value);
+        gaugeFill.style.width = clamp(world.pressure, 0, 100) + "%";
+        if (world.pressure >= 80) {
+          pressureNumber.style.color = "var(--red)";
+          pressureState.textContent = "DANGER";
+          pressureState.style.color = "var(--red)";
+          gaugeFill.style.background = "linear-gradient(90deg, #ffc063, #ff635e)";
+          gaugeFill.style.boxShadow = "0 0 14px #ff635e80";
+        } else if (world.pressure >= 60) {
+          pressureNumber.style.color = "var(--orange)";
+          pressureState.textContent = "CAUTION";
+          pressureState.style.color = "var(--orange)";
+          gaugeFill.style.background = "linear-gradient(90deg, #d9e879, #ffb763)";
+          gaugeFill.style.boxShadow = "0 0 14px #ffb76370";
+        } else {
+          pressureNumber.style.color = "var(--text)";
+          pressureState.textContent = "NOMINAL";
+          pressureState.style.color = "var(--mint)";
+          gaugeFill.style.background = "linear-gradient(90deg, #8ee8ac, #d5ef75)";
+          gaugeFill.style.boxShadow = "0 0 14px #b9ef8b70";
+        }
+      }
+
+      function syncStats() {
+        document.getElementById("timeReadout").textContent = Math.ceil(world.time) + "s";
+        document.getElementById("missReadout").textContent = world.nearMisses;
+      }
+
+      function updateProgress() {
+        const displayedPhase = Math.min(world.phaseIndex + 1, phaseCount);
+        const level = Math.min(currentLevel(), levelNames.length - 1);
+        document.getElementById("levelReadout").textContent = `Level ${level + 1} · ${levelNames[level]}`;
+        document.getElementById("phaseReadout").textContent = `Phase ${displayedPhase} / ${phaseCount}`;
+        document.getElementById("phaseFill").style.width = `${(world.phaseIndex / phaseCount) * 100}%`;
+      }
+
+      function completePhase() {
+        world.phaseIndex++;
+        if (world.phaseIndex >= phaseCount) {
+          updateProgress();
+          finishGame(true);
+          return;
+        }
+        world.time = phaseDuration;
+        world.obstacles = [];
+        world.spawnIn = 1.1;
+        world.phaseBanner = 2.2;
+        world.score += 25 + currentLevel() * 10;
+        updateProgress();
+        syncStats();
+        playTone(640 + currentLevel() * 30, 0.14, "triangle", 0.035);
+      }
+
+      function updateHeldControls(dt) {
+        const speedDirection = Number(heldKeys.has("KeyE")) - Number(heldKeys.has("KeyQ"));
+        const resistanceDirection = Number(heldKeys.has("KeyC")) - Number(heldKeys.has("KeyZ"));
+        if (speedDirection) {
+          speedSlider.value = clamp(speed() + speedDirection * 52 * dt, Number(speedSlider.min), Number(speedSlider.max));
+          updateRange(speedSlider, "speedValue");
+        }
+        if (resistanceDirection) {
+          resistanceSlider.value = clamp(resistance() + resistanceDirection * 52 * dt, Number(resistanceSlider.min), Number(resistanceSlider.max));
+          updateRange(resistanceSlider, "resistanceValue");
+        }
+        if (speedDirection || resistanceDirection) updateTip();
+      }
+
+      function updateTip() {
+        const tip = document.getElementById("operatorTip");
+        const status = document.getElementById("tipStatus");
+        if (world.pressure >= 72) {
+          status.textContent = "EASE PRESSURE";
+          status.style.color = "var(--red)";
+          tip.textContent = "Pressure is getting critical. Raise coil resistance or ease off the conveyor speed.";
+        } else if (speed() > 78 && resistance() < 42) {
+          status.textContent = "HIGH LOAD";
+          status.style.color = "var(--orange)";
+          tip.textContent = "Fast flow with low resistance builds pressure quickly. Add resistance to keep the needle safe.";
+        } else if (resistance() > 78 && speed() < 45) {
+          status.textContent = "LINE SLOW";
+          status.style.color = "var(--orange)";
+          tip.textContent = "The line is creeping. Increase speed a little for better flow, then balance pressure with resistance.";
+        } else {
+          status.textContent = "STEADY FLOW";
+          status.style.color = "var(--mint)";
+          tip.textContent = "A little more resistance will cool pressure if the needle starts climbing.";
+        }
+      }
+
+      function update(dt) {
+        updateHeldControls(dt);
+        if (!world.running) return;
+        world.time = Math.max(0, world.time - dt);
+        world.score += dt * (0.6 + speed() / 100);
+        const pressureDelta = (speed() * 0.047 - resistance() * 0.052 - 0.48 + difficulty() * 0.35) * dt;
+        world.pressure = clamp(world.pressure + pressureDelta, 0, 105);
+        world.beltOffset = (world.beltOffset + (150 + speed() * 3.15) * dt) % 80;
+        const horizontalDirection = Number(heldKeys.has("ArrowRight") || heldKeys.has("KeyD")) -
+          Number(heldKeys.has("ArrowLeft") || heldKeys.has("KeyA"));
+        player.x = clamp(player.x + horizontalDirection * 310 * dt, 72, W * 0.54);
+        player.vy += 1480 * dt;
+        player.y += player.vy * dt;
+        if (player.y + player.h >= floorY) {
+          player.y = floorY - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+        player.invulnerable = Math.max(0, player.invulnerable - dt);
+        world.spawnIn -= dt;
+        if (world.spawnIn <= 0) spawnObstacle();
+        const worldSpeed = (170 + speed() * 4.35) * (1 + difficulty() * 0.36);
+        for (const obstacle of world.obstacles) {
+          obstacle.x -= worldSpeed * dt;
+          const nearX = obstacle.x < player.x + player.w + 24 && obstacle.x + obstacle.w > player.x - 24;
+          const airborne = player.y + player.h < floorY - 7;
+          if (obstacle.type === "crate") {
+            const obstacleTop = floorY - obstacle.h;
+            const overlaps = player.x + player.w - 6 > obstacle.x && player.x + 6 < obstacle.x + obstacle.w &&
+              player.y + player.h - 4 > obstacleTop;
+            if (overlaps) collision(obstacle);
+            if (!obstacle.scored && obstacle.x + obstacle.w < player.x) {
+              obstacle.scored = true;
+              if (!obstacle.hit && airborne) {
+                world.nearMisses++;
+                world.score += 18;
+                puff(player.x + player.w, floorY - 5, "#d5f276", 8);
+                playTone(540, 0.09, "triangle", 0.025);
+              }
+            }
+          } else {
+            const gapStart = obstacle.x + 6;
+            const gapEnd = obstacle.x + obstacle.w - 6;
+            const playerOverGap = player.x + player.w - 4 > gapStart && player.x + 4 < gapEnd;
+            if (playerOverGap && !airborne) collision(obstacle);
+            if (nearX && playerOverGap && !airborne && !obstacle.hit) collision(obstacle);
+            if (!obstacle.scored && obstacle.x + obstacle.w < player.x) {
+              obstacle.scored = true;
+              if (!obstacle.hit && airborne) {
+                world.nearMisses++;
+                world.score += 18;
+                puff(player.x + player.w, floorY - 5, "#d5f276", 8);
+              }
+            }
+          }
+        }
+        world.obstacles = world.obstacles.filter(o => o.x + o.w > -30);
+        for (const p of world.particles) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 260 * dt;
+          p.life -= dt;
+        }
+        world.particles = world.particles.filter(p => p.life > 0);
+        world.flash = Math.max(0, world.flash - dt);
+        world.shake = Math.max(0, world.shake - 30 * dt);
+        world.phaseBanner = Math.max(0, world.phaseBanner - dt);
+        syncStats();
+        updatePressureUI();
+        updateTip();
+        if (world.pressure >= 80) finishGame(false);
+        else if (world.time <= 0) completePhase();
+      }
+
+      function roundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+      }
+
+      function drawBackground() {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#172421");
+        sky.addColorStop(0.63, "#1a2823");
+        sky.addColorStop(1, "#101715");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#b4e986";
+        ctx.globalAlpha = 0.075;
+        ctx.beginPath();
+        ctx.arc(780, 95, 55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 50; i++) {
+          const x = (i * 197 + 31) % W;
+          const y = 31 + (i * 79 % 220);
+          ctx.fillStyle = i % 4 === 0 ? "#cbef9b" : "#b5d8c0";
+          ctx.globalAlpha = 0.14 + (i % 3) * 0.05;
+          ctx.fillRect(x, y, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+        drawPlant(36, 347, 1);
+        drawPlant(852, 346, 0.8);
+        drawPlant(900, 347, 1.15);
+        ctx.fillStyle = "#1a2722";
+        ctx.fillRect(0, 310, W, 55);
+        ctx.fillStyle = "#26352e";
+        ctx.fillRect(0, 351, W, 14);
+        ctx.fillStyle = "#435348";
+        ctx.fillRect(0, 362, W, 5);
+        ctx.fillStyle = "#111716";
+        ctx.fillRect(0, floorY, W, H - floorY);
+      }
+
+      function drawPlant(x, y, scale) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.strokeStyle = "#607760";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, -22); ctx.moveTo(0, -9); ctx.lineTo(-10, -18);
+        ctx.moveTo(0, -13); ctx.lineTo(10, -25); ctx.moveTo(0, -16); ctx.lineTo(-6, -29);
+        ctx.stroke();
+        ctx.fillStyle = "#718a63";
+        for (const [lx, ly] of [[-11, -19], [10, -26], [-6, -30], [0, -23]]) {
+          ctx.beginPath(); ctx.ellipse(lx, ly, 5, 2.5, lx < 0 ? -0.5 : 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawConveyor() {
+        ctx.fillStyle = "#34423b";
+        ctx.fillRect(0, floorY, W, 43);
+        ctx.fillStyle = "#526058";
+        ctx.fillRect(0, floorY, W, 5);
+        ctx.fillStyle = "#26332d";
+        ctx.fillRect(0, floorY + 9, W, 25);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, floorY + 6, W, 30);
+        ctx.clip();
+        for (let x = -80 - world.beltOffset; x < W + 80; x += 80) {
+          ctx.fillStyle = "#59685d";
+          ctx.beginPath();
+          ctx.moveTo(x, floorY + 10);
+          ctx.lineTo(x + 33, floorY + 10);
+          ctx.lineTo(x + 52, floorY + 31);
+          ctx.lineTo(x + 19, floorY + 31);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        for (let x = 25; x < W; x += 82) {
+          const px = (x - world.beltOffset * 0.4 + W) % W;
+          ctx.fillStyle = "#768579";
+          ctx.beginPath(); ctx.arc(px, floorY + 42, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#728176";
+        ctx.fillRect(0, floorY + 47, W, 4);
+      }
+
+      function drawHazards() {
+        for (const obstacle of world.obstacles) {
+          if (obstacle.type === "gap") {
+            ctx.fillStyle = "#0e1513";
+            ctx.fillRect(obstacle.x, floorY - 2, obstacle.w, 49);
+            ctx.fillStyle = "#f0ac62";
+            for (let x = obstacle.x + 4; x < obstacle.x + obstacle.w - 4; x += 18) {
+              ctx.beginPath();
+              ctx.moveTo(x, floorY - 7); ctx.lineTo(x + 9, floorY - 7); ctx.lineTo(x + 1, floorY + 3); ctx.lineTo(x - 8, floorY + 3);
+              ctx.fill();
+            }
+            ctx.fillStyle = "#1a2520";
+            ctx.fillRect(obstacle.x + 5, floorY + 4, obstacle.w - 10, 4);
+            continue;
+          }
+          const x = obstacle.x;
+          const y = floorY - obstacle.h;
+          const crateGradient = ctx.createLinearGradient(x, y, x + obstacle.w, floorY);
+          crateGradient.addColorStop(0, obstacle.hue > 0.5 ? "#bb7448" : "#bb8252");
+          crateGradient.addColorStop(1, "#674634");
+          roundedRect(x, y, obstacle.w, obstacle.h, 4);
+          ctx.fillStyle = crateGradient;
+          ctx.fill();
+          ctx.strokeStyle = "#e3a671";
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = "#704c36";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(x + 7, y + 7); ctx.lineTo(x + obstacle.w - 7, y + obstacle.h - 7);
+          ctx.moveTo(x + obstacle.w - 7, y + 7); ctx.lineTo(x + 7, y + obstacle.h - 7);
+          ctx.stroke();
+          ctx.fillStyle = "#f2c08a";
+          ctx.globalAlpha = 0.7;
+          ctx.fillRect(x + 5, y + 5, obstacle.w - 10, 2);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function drawPlayer(now) {
+        const blink = player.invulnerable > 0 && Math.floor(now / 90) % 2 === 0;
+        if (blink) return;
+        const px = player.x;
+        const py = player.y;
+        const run = world.running && player.onGround ? Math.sin(now / 75) : 0;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.shadowColor = "#88e8a7";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#5ba27b";
+        roundedRect(7, 17, 25, 30, 7);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#e9c69c";
+        ctx.beginPath(); ctx.arc(20, 12, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#e6f4d9";
+        roundedRect(6, 2, 28, 8, 4);
+        ctx.fill();
+        ctx.fillStyle = "#9ee3a9";
+        ctx.fillRect(8, 7, 24, 3);
+        ctx.fillStyle = "#27342e";
+        ctx.beginPath(); ctx.arc(24, 12, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f3dbb3";
+        roundedRect(11, 24, 17, 7, 3);
+        ctx.fill();
+        ctx.strokeStyle = "#d6ebcf";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(13, 44); ctx.lineTo(11 + run * 7, 51);
+        ctx.moveTo(26, 44); ctx.lineTo(27 - run * 7, 51);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const p of world.particles) {
+          ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawHUD() {
+        const time = Math.ceil(world.time);
+        ctx.fillStyle = "#101816b8";
+        roundedRect(22, 20, 142, 47, 10);
+        ctx.fill();
+        ctx.strokeStyle = "#526457";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#8fa093";
+        ctx.font = "700 9px system-ui, sans-serif";
+        ctx.letterSpacing = "1px";
+        ctx.fillText("SHIFT TIME", 35, 38);
+        ctx.fillStyle = "#eaf2e3";
+        ctx.font = "750 20px system-ui, sans-serif";
+        ctx.letterSpacing = "0";
+        ctx.fillText(time + "s", 35, 58);
+        ctx.fillStyle = "#101816b8";
+        roundedRect(W - 161, 20, 139, 47, 10);
+        ctx.fill();
+        ctx.strokeStyle = "#526457";
+        ctx.stroke();
+        ctx.fillStyle = "#8fa093";
+        ctx.font = "700 9px system-ui, sans-serif";
+        ctx.letterSpacing = "1px";
+        ctx.fillText("LINE FLOW", W - 148, 38);
+        ctx.fillStyle = "#d7f276";
+        ctx.font = "750 20px system-ui, sans-serif";
+        ctx.letterSpacing = "0";
+        ctx.fillText(speed() + "%", W - 148, 58);
+        ctx.fillStyle = "#91a296";
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#d7f276";
+        ctx.font = "750 11px system-ui, sans-serif";
+        ctx.fillText(`LEVEL ${Math.min(currentLevel() + 1, 5)} · PHASE ${currentPhase()} / 6`, W / 2, 39);
+        ctx.fillStyle = "#91a296";
+        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.fillText("SCORE  " + Math.floor(world.score), W / 2, 56);
+        ctx.textAlign = "start";
+        if (world.phaseBanner > 0) {
+          ctx.globalAlpha = Math.min(1, world.phaseBanner * 1.5);
+          ctx.fillStyle = "#101816d9";
+          roundedRect(W / 2 - 168, 105, 336, 66, 14);
+          ctx.fill();
+          ctx.strokeStyle = "#a8d98b";
+          ctx.stroke();
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#d7f276";
+          ctx.font = "800 10px system-ui, sans-serif";
+          ctx.fillText(`LEVEL ${currentLevel() + 1} · ${levelNames[currentLevel()]}`, W / 2, 130);
+          ctx.fillStyle = "#eef3e5";
+          ctx.font = "700 17px system-ui, sans-serif";
+          ctx.fillText(`PHASE ${currentPhase()} / 6`, W / 2, 154);
+          ctx.textAlign = "start";
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function draw(now) {
+        ctx.save();
+        if (world.shake > 0) ctx.translate((Math.random() - 0.5) * world.shake, (Math.random() - 0.5) * world.shake);
+        drawBackground();
+        drawConveyor();
+        drawHazards();
+        drawPlayer(now);
+        drawParticles();
+        drawHUD();
+        if (world.flash > 0) {
+          ctx.fillStyle = `rgba(255, 80, 68, ${world.flash * 0.26})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.restore();
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.04, (now - world.lastFrame) / 1000 || 0);
+        world.lastFrame = now;
+        update(dt);
+        draw(now);
+        requestAnimationFrame(frame);
+      }
+
+      speedSlider.addEventListener("input", () => { updateRange(speedSlider, "speedValue"); updateTip(); });
+      resistanceSlider.addEventListener("input", () => { updateRange(resistanceSlider, "resistanceValue"); updateTip(); });
+      startButton.addEventListener("click", () => world.running ? pauseGame() : startGame());
+      document.getElementById("overlayStart").addEventListener("click", () => world.finished ? resetGameAndStart() : startGame());
+      pauseButton.addEventListener("click", pauseGame);
+      document.getElementById("pauseTouchButton").addEventListener("click", pauseGame);
+      document.getElementById("resetButton").addEventListener("click", resetGame);
+      document.getElementById("jumpButton").addEventListener("pointerdown", (event) => { event.preventDefault(); jump(); });
+      document.getElementById("helpButton").addEventListener("click", () => {
+        if (world.running) pauseGame();
+        else if (world.finished) setOverlay("finished");
+        else setOverlay("start");
+      });
+      soundButton.addEventListener("click", () => {
+        soundOn = !soundOn;
+        soundButton.setAttribute("aria-label", soundOn ? "Mute sound" : "Enable sound");
+        soundIcon.innerHTML = soundOn
+          ? '<path d="M11 5 6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'
+          : '<path d="M11 5 6 9H3v6h3l5 4V5ZM17 9l5 6m0-6-5 6"/>';
+        if (soundOn) playTone(520, 0.08);
+      });
+      function resetGameAndStart() { resetGame(); startGame(); }
+
+      const jumpKeys = new Set(["Space", "ArrowUp", "KeyW"]);
+      const movementKeys = new Set(["ArrowLeft", "ArrowRight", "KeyA", "KeyD"]);
+      const adjustmentKeys = new Set(["KeyQ", "KeyE", "KeyZ", "KeyC"]);
+      window.addEventListener("keydown", (event) => {
+        const target = event.target;
+        if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"))) return;
+        if (jumpKeys.has(event.code)) {
+          event.preventDefault();
+          if (event.repeat) return;
+          if (world.finished) resetGameAndStart();
+          else if (!world.running && gameStatus.textContent === "Ready") startGame();
+          if (world.running) jump();
+        } else if (movementKeys.has(event.code) || adjustmentKeys.has(event.code)) {
+          event.preventDefault();
+          heldKeys.add(event.code);
+        } else if (event.code === "KeyP" || event.code === "Escape") {
+          event.preventDefault();
+          if (!event.repeat) pauseGame();
+        }
+      });
+      window.addEventListener("keyup", (event) => {
+        heldKeys.delete(event.code);
+      });
+      window.addEventListener("blur", () => heldKeys.clear());
+      canvas.addEventListener("pointerdown", () => {
+        if (world.running) jump();
+      });
+      document.addEventListener("visibilitychange", () => {
+        heldKeys.clear();
+        if (document.hidden && world.running) pauseGame();
+      });
+
+      updateRange(speedSlider, "speedValue");
+      updateRange(resistanceSlider, "resistanceValue");
+      updateTip();
+      resetGame();
+      requestAnimationFrame((now) => {
+        world.lastFrame = now;
+        frame(now);
+      });
+    })();
+  </script>
+</body>
+</html>
